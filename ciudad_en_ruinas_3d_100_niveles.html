@@ -1,0 +1,2282 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CIUDAD EN RUINAS 3D: 100 NIVELES</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap');
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #111318;
+      font-family: 'VT323', monospace;
+      color: #f3f4f6;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Pixel UI Borders & Panels */
+    .voxel-panel {
+      background: rgba(18, 22, 31, 0.86);
+      border: 3px solid #4b5563;
+      box-shadow: inset 0 0 0 2px #1f2937, 0 4px 0 #090b10;
+      border-radius: 6px;
+      padding: 8px 12px;
+      backdrop-filter: blur(2px);
+    }
+
+    .pixel-title {
+      font-family: 'Press Start 2P', monospace;
+      text-shadow: 3px 3px 0 #000;
+    }
+
+    /* HUD LAYER */
+    #hud {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: none;
+    }
+
+    /* Esquina Superior Izquierda: PODER */
+    #hud-top-left {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      width: 225px;
+      pointer-events: auto;
+    }
+
+    /* Arriba al Centro: ENERGIA Y DINERO */
+    #hud-top-center {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    /* Esquina Superior Derecha: VIDA */
+    #hud-top-right {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 235px;
+      pointer-events: auto;
+    }
+
+    /* Lateral Izquierdo: VILLANOS */
+    #hud-mid-left {
+      position: absolute;
+      top: 50%;
+      left: 12px;
+      transform: translateY(-50%);
+      width: 175px;
+    }
+
+    /* Lateral Derecho: BALAS */
+    #hud-mid-right {
+      position: absolute;
+      top: 50%;
+      right: 12px;
+      transform: translateY(-50%);
+      width: 175px;
+      text-align: right;
+    }
+
+    /* Esquina Inferior Izquierda: NIVELES */
+    #hud-bottom-left {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      width: 235px;
+      pointer-events: auto;
+    }
+
+    /* Esquina Inferior Derecha: MAPA */
+    #hud-bottom-right {
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      width: 176px;
+      height: 196px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px;
+    }
+
+    #minimap-canvas {
+      width: 156px;
+      height: 156px;
+      background: #0d131a;
+      border: 2px solid #6b7280;
+      border-radius: 4px;
+      image-rendering: pixelated;
+    }
+
+    /* Bars */
+    .bar-bg {
+      width: 100%;
+      height: 16px;
+      background: #111827;
+      border: 2px solid #374151;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      transition: width 0.15s ease-out;
+    }
+
+    #hp-bar { background: linear-gradient(90deg, #dc2626, #ef4444); width: 100%; }
+    #power-bar { background: linear-gradient(90deg, #7c3aed, #a855f7); width: 100%; }
+    #energy-bar { background: linear-gradient(90deg, #d97706, #facc15); width: 100%; }
+
+    /* Boss Health Bar */
+    #boss-hud {
+      position: absolute;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(520px, 84vw);
+      display: none;
+      text-align: center;
+      border-color: #ef4444;
+      background: rgba(35, 10, 14, 0.92);
+    }
+
+    #boss-hp-bar {
+      background: linear-gradient(90deg, #991b1b, #f97316);
+      width: 100%;
+    }
+
+    /* Crosshair & Prompts */
+    #crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 18px;
+      height: 18px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    #crosshair::before, #crosshair::after {
+      content: '';
+      position: absolute;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 2px #000;
+    }
+    #crosshair::before { top: 8px; left: 0; width: 18px; height: 2px; }
+    #crosshair::after { left: 8px; top: 0; width: 2px; height: 18px; }
+
+    #interaction-prompt {
+      position: absolute;
+      bottom: 24%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(16, 185, 129, 0.92);
+      color: #052e16;
+      border: 3px solid #ecfdf5;
+      padding: 6px 16px;
+      font-size: 22px;
+      font-weight: bold;
+      border-radius: 6px;
+      display: none;
+      box-shadow: 0 4px 0 #064e3b;
+    }
+
+    #floating-msg {
+      position: absolute;
+      top: 23%;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 24px;
+      color: #fde047;
+      text-shadow: 2px 2px 0 #000;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s;
+      text-align: center;
+      z-index: 15;
+    }
+
+    /* Buttons */
+    .btn-voxel {
+      font-family: 'VT323', monospace;
+      font-size: 20px;
+      padding: 6px 14px;
+      background: #2563eb;
+      color: #fff;
+      border: 2px solid #93c5fd;
+      box-shadow: 0 4px 0 #1e3a8a;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: transform 0.08s, filter 0.1s;
+    }
+
+    .btn-voxel:hover { filter: brightness(1.12); }
+    .btn-voxel:active { transform: translateY(2px); box-shadow: 0 2px 0 #1e3a8a; }
+
+    .btn-green {
+      background: #16a34a;
+      border-color: #86efac;
+      box-shadow: 0 4px 0 #14532d;
+    }
+
+    .btn-red {
+      background: #dc2626;
+      border-color: #fca5a5;
+      box-shadow: 0 4px 0 #7f1d1d;
+    }
+
+    .btn-purple {
+      background: #7c3aed;
+      border-color: #d8b4fe;
+      box-shadow: 0 4px 0 #4c1d95;
+    }
+
+    /* Overlays & Modals */
+    .overlay-screen {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(24, 32, 48, 0.92), rgba(9, 11, 16, 0.97));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+      padding: 16px;
+      overflow-y: auto;
+    }
+
+    .menu-card {
+      max-width: 880px;
+      width: 100%;
+      background: #161b26;
+      border: 4px solid #4b5563;
+      box-shadow: 0 10px 0 #07090d;
+      border-radius: 10px;
+      padding: 20px 24px;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin: 14px 0;
+      background: #0f131c;
+      padding: 12px;
+      border-radius: 6px;
+      border: 2px solid #374151;
+      font-size: 19px;
+    }
+
+    .key-badge {
+      display: inline-block;
+      background: #374151;
+      border: 1px solid #9ca3af;
+      border-radius: 4px;
+      padding: 1px 7px;
+      color: #fde047;
+      font-weight: bold;
+    }
+
+    /* Level Selector Grid */
+    #level-grid {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 6px;
+      max-height: 290px;
+      overflow-y: auto;
+      padding: 8px;
+      background: #0b0e14;
+      border: 2px solid #374151;
+      border-radius: 6px;
+      margin-top: 10px;
+    }
+
+    .lvl-btn {
+      font-family: 'VT323', monospace;
+      font-size: 18px;
+      padding: 6px 2px;
+      background: #1f2937;
+      color: #e5e7eb;
+      border: 2px solid #4b5563;
+      border-radius: 4px;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .lvl-btn:hover { background: #2563eb; border-color: #93c5fd; }
+    .lvl-btn.boss-lvl { background: #7f1d1d; border-color: #f87171; color: #fef08a; font-weight: bold; }
+    .lvl-btn.current-lvl { background: #15803d; border-color: #86efac; }
+
+    /* Mobile Touch Controls */
+    #touch-controls {
+      position: absolute;
+      bottom: 215px;
+      left: 12px;
+      right: 12px;
+      display: none;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 12;
+    }
+
+    @media (pointer: coarse) {
+      #touch-controls { display: flex; }
+    }
+
+    .touch-cluster {
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .touch-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 8px;
+      background: rgba(31, 41, 55, 0.8);
+      border: 2px solid #9ca3af;
+      color: #fff;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+  </style>
+</head>
+<body>
+<div id="game-container">
+  <!-- PANTALLA DE INICIO -->
+  <div id="start-screen" class="overlay-screen">
+    <div class="menu-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <h1 class="pixel-title" style="font-size: clamp(16px, 2.5vw, 24px); color:#facc15; margin:0;">
+          CIUDAD EN RUINAS 3D: 100 NIVELES
+        </h1>
+        <button id="btn-fullscreen-menu" class="btn-voxel" title="Pantalla Completa">[ ] PANTALLA COMPLETA</button>
+      </div>
+      <p style="font-size:21px; color:#cbd5e1; margin:10px 0;">
+        Explora la ciudad devastada estilo voxel, entra en casas destruidas, laboratorios abandonados, tiendas con suministros y cuevas subterráneas. Rescata civiles, combate Aliens, Zombies y Soldados enemigos, y derrota al <strong>JEFE FINAL</strong> en el Nivel 100.
+      </p>
+
+      <div class="controls-grid">
+        <div><span class="key-badge">W A S D</span> / <span class="key-badge">Flechas</span> Moverse</div>
+        <div><span class="key-badge">SHIFT</span> Correr rápido</div>
+        <div><span class="key-badge">ESPACIO</span> Saltar</div>
+        <div><span class="key-badge">RATÓN</span> Girar / Apuntar cámara</div>
+        <div><span class="key-badge">CLICK IZQ</span> / <span class="key-badge">F</span> Golpear cuerpo a cuerpo</div>
+        <div><span class="key-badge">CLICK DER</span> / <span class="key-badge">Q</span> Disparar arma 3D</div>
+        <div><span class="key-badge">R</span> Recargar balas</div>
+        <div><span class="key-badge">E</span> Agarrar / Alzar / Interactuar</div>
+        <div><span class="key-badge">X</span> Ataque Especial de Poder</div>
+        <div><span class="key-badge">M</span> Selector de 100 Niveles</div>
+      </div>
+
+      <div style="display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin-top:14px;">
+        <button id="btn-play-start" class="btn-voxel btn-green" style="font-size:24px; padding:10px 26px;">
+          ▶ JUGAR NIVEL 1
+        </button>
+        <button id="btn-open-levels-start" class="btn-voxel" style="font-size:22px; padding:10px 20px;">
+          🗺️ ELEGIR NIVEL (1 - 100)
+        </button>
+        <button id="btn-boss-direct" class="btn-voxel btn-red" style="font-size:22px; padding:10px 20px;">
+          👹 IR AL NIVEL 100: JEFE FINAL
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SELECTOR DE 100 NIVELES -->
+  <div id="level-modal" class="overlay-screen" style="display:none; z-index:40;">
+    <div class="menu-card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 class="pixel-title" style="font-size:18px; color:#38bdf8; margin:0;">SELECTOR DE 100 NIVELES Y MAPAS</h2>
+        <button id="btn-close-levels" class="btn-voxel btn-red">X CERRAR</button>
+      </div>
+      <p style="font-size:19px; color:#9ca3af; margin:6px 0;">
+        Cada nivel genera un mapa único: <strong>1-20</strong> Distrito Urbano en Ruinas | <strong>21-40</strong> Zona Comercial y Tiendas | <strong>41-60</strong> Laboratorios Abandonados | <strong>61-80</strong> Cavernas Subterráneas | <strong>81-99</strong> Ciudadela Devastada | <strong>100</strong> Fortaleza del Jefe Final.
+      </p>
+      <div id="level-grid"></div>
+    </div>
+  </div>
+
+  <!-- PANTALLA DE VICTORIA / DERROTA DE NIVEL -->
+  <div id="end-modal" class="overlay-screen" style="display:none; z-index:35;">
+    <div class="menu-card" style="text-align:center; max-width:560px;">
+      <h2 id="end-title" class="pixel-title" style="font-size:22px; color:#facc15; margin-bottom:10px;">¡NIVEL COMPLETADO!</h2>
+      <p id="end-desc" style="font-size:22px; color:#e5e7eb; margin-bottom:18px;"></p>
+      <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+        <button id="btn-next-level" class="btn-voxel btn-green" style="font-size:22px;">SIGUIENTE NIVEL ▶</button>
+        <button id="btn-retry-level" class="btn-voxel" style="font-size:22px;">↻ REINTENTAR NIVEL</button>
+        <button id="btn-end-levels" class="btn-voxel btn-purple" style="font-size:22px;">🗺️ 100 NIVELES</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- INTERFAZ HUD EXACTA -->
+  <div id="hud">
+    <!-- Esquina Superior Izquierda: PODER -->
+    <div id="hud-top-left" class="voxel-panel">
+      <div style="display:flex; justify-content:space-between; font-size:20px;">
+        <span style="color:#c084fc; font-weight:bold;">⚡ PODER</span>
+        <span id="power-text">100 / 100</span>
+      </div>
+      <div class="bar-bg"><div id="power-bar" class="bar-fill"></div></div>
+      <div style="font-size:15px; color:#9ca3af; margin-top:3px;">[X] Onda de Choque (50 Poder)</div>
+    </div>
+
+    <!-- Arriba al Centro: ENERGÍA Y DINERO -->
+    <div id="hud-top-center" class="voxel-panel">
+      <div style="min-width:155px;">
+        <div style="display:flex; justify-content:space-between; font-size:19px;">
+          <span style="color:#facc15; font-weight:bold;">🔋 ENERGÍA</span>
+          <span id="energy-text">100%</span>
+        </div>
+        <div class="bar-bg" style="height:12px;"><div id="energy-bar" class="bar-fill"></div></div>
+      </div>
+      <div style="border-left:2px solid #4b5563; padding-left:12px; font-size:24px; color:#4ade80; font-weight:bold;">
+        💰 $<span id="money-text">150</span>
+      </div>
+      <button id="btn-fullscreen-hud" class="btn-voxel" style="padding:3px 9px; font-size:17px;" title="Pantalla Completa">[ ]</button>
+    </div>
+
+    <!-- Esquina Superior Derecha: VIDA -->
+    <div id="hud-top-right" class="voxel-panel">
+      <div style="display:flex; justify-content:space-between; font-size:20px;">
+        <span style="color:#f87171; font-weight:bold;">❤️ VIDA</span>
+        <span id="hp-text">100 / 100</span>
+      </div>
+      <div class="bar-bg"><div id="hp-bar" class="bar-fill"></div></div>
+      <div id="zone-badge" style="font-size:15px; color:#93c5fd; margin-top:3px;">Zona: Superficie Urbana</div>
+    </div>
+
+    <!-- Barra de Jefe Final -->
+    <div id="boss-hud" class="voxel-panel">
+      <div style="display:flex; justify-content:space-between; font-size:21px; color:#fca5a5; font-weight:bold;">
+        <span id="boss-name">👹 SEÑOR SUPREMO MUTANTE ALIEN</span>
+        <span id="boss-hp-text">2500 / 2500</span>
+      </div>
+      <div class="bar-bg" style="height:18px;"><div id="boss-hp-bar" class="bar-fill"></div></div>
+    </div>
+
+    <!-- Lateral Izquierdo: VILLANOS -->
+    <div id="hud-mid-left" class="voxel-panel">
+      <div style="font-size:20px; color:#f87171; font-weight:bold; border-bottom:1px solid #374151; padding-bottom:3px;">
+        👾 VILLANOS
+      </div>
+      <div style="font-size:28px; color:#fff; margin-top:4px;">
+        Restantes: <span id="enemies-left" style="color:#facc15;">0</span>
+      </div>
+      <div id="enemy-breakdown" style="font-size:16px; color:#cbd5e1; margin-top:4px; line-height:1.2;">
+        Zombies: 0<br>Aliens: 0<br>Soldados: 0
+      </div>
+    </div>
+
+    <!-- Lateral Derecho: BALAS -->
+    <div id="hud-mid-right" class="voxel-panel">
+      <div style="font-size:20px; color:#60a5fa; font-weight:bold; border-bottom:1px solid #374151; padding-bottom:3px;">
+        🔫 BALAS
+      </div>
+      <div style="font-size:30px; color:#fff; margin-top:4px;">
+        <span id="ammo-clip" style="color:#38bdf8;">30</span> / <span id="ammo-reserve">120</span>
+      </div>
+      <div id="weapon-state" style="font-size:16px; color:#a7f3d0; margin-top:2px;">
+        Rifle Voxel Mk-IV
+      </div>
+      <div style="font-size:15px; color:#9ca3af;">[Click Der/Q] Disparar<br>[Click Izq/F] Golpear</div>
+    </div>
+
+    <!-- Esquina Inferior Izquierda: NIVELES -->
+    <div id="hud-bottom-left" class="voxel-panel">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:21px; color:#fde047; font-weight:bold;">🏆 NIVEL <span id="level-num">1</span> / 100</span>
+        <button id="btn-open-levels-hud" class="btn-voxel" style="padding:2px 8px; font-size:16px;">MAPAS</button>
+      </div>
+      <div id="biome-name" style="font-size:17px; color:#93c5fd; margin-top:3px;">Distrito Urbano Destruido</div>
+      <div style="font-size:15px; color:#9ca3af; margin-top:2px;">Rescatados: <span id="rescued-count">0</span> | Objetos: <span id="items-count">0</span></div>
+    </div>
+
+    <!-- Esquina Inferior Derecha: MAPA -->
+    <div id="hud-bottom-right" class="voxel-panel">
+      <div style="font-size:16px; color:#a7f3d0; font-weight:bold; width:100%; display:flex; justify-content:space-between;">
+        <span>🧭 MAPA</span>
+        <span style="font-size:13px; color:#9ca3af;">N</span>
+      </div>
+      <canvas id="minimap-canvas" width="156" height="156"></canvas>
+    </div>
+
+    <!-- Mira, Mensajes e Interacción -->
+    <div id="crosshair"></div>
+    <div id="interaction-prompt">[E] AGARRAR / INTERACTUAR</div>
+    <div id="floating-msg"></div>
+
+    <!-- Controles táctiles opcionales en pantallas táctiles -->
+    <div id="touch-controls">
+      <div class="touch-cluster">
+        <button class="touch-btn" id="t-left">◀</button>
+        <button class="touch-btn" id="t-up">▲</button>
+        <button class="touch-btn" id="t-down">▼</button>
+        <button class="touch-btn" id="t-right">▶</button>
+      </div>
+      <div class="touch-cluster">
+        <button class="touch-btn" id="t-jump">⏫</button>
+        <button class="touch-btn" id="t-use">E</button>
+        <button class="touch-btn" id="t-melee">👊</button>
+        <button class="touch-btn" id="t-shoot">🔫</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/**
+ * CIUDAD EN RUINAS 3D: 100 NIVELES
+ * Motor 3D Voxel en Three.js con Texturas Pixeladas Procedurales, Audio Sintetizado,
+ * 100 Niveles Jugables, Interiores, Cuevas Subterráneas, NPCs, Animales, Villanos y Jefe Final.
+ */
+
+// ==========================================
+// 1. SISTEMA DE AUDIO SINTETIZADO (WEB AUDIO)
+// ==========================================
+class SoundFX {
+  constructor() {
+    this.ctx = null;
+  }
+  init() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) this.ctx = new AudioCtx();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+  playTone(freq, type, duration, vol = 0.15, slideTo = null) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+  shoot() {
+    this.playTone(480, 'sawtooth', 0.12, 0.16, 90);
+    this.playTone(180, 'square', 0.08, 0.12, 55);
+  }
+  punch() {
+    this.playTone(160, 'triangle', 0.11, 0.22, 45);
+  }
+  jump() {
+    this.playTone(210, 'square', 0.14, 0.1, 420);
+  }
+  pickup() {
+    this.playTone(520, 'sine', 0.08, 0.15, 780);
+    setTimeout(() => this.playTone(780, 'sine', 0.12, 0.15, 1040), 70);
+  }
+  hitEnemy() {
+    this.playTone(280, 'square', 0.07, 0.14, 120);
+  }
+  playerHurt() {
+    this.playTone(130, 'sawtooth', 0.22, 0.22, 50);
+  }
+  powerBlast() {
+    this.playTone(140, 'sawtooth', 0.45, 0.25, 620);
+    this.playTone(90, 'square', 0.5, 0.2, 35);
+  }
+  bossRoar() {
+    this.playTone(95, 'sawtooth', 0.65, 0.28, 38);
+    setTimeout(() => this.playTone(75, 'square', 0.5, 0.22, 30), 150);
+  }
+  levelWin() {
+    [440, 554, 659, 880].forEach((f, idx) => {
+      setTimeout(() => this.playTone(f, 'triangle', 0.22, 0.18), idx * 110);
+    });
+  }
+}
+const sfx = new SoundFX();
+
+// ==========================================
+// 2. GENERADOR DE TEXTURAS PIXELADAS VOXEL
+// ==========================================
+function createVoxelTexture(baseHex, noiseHex1, noiseHex2, pattern = 'noise') {
+  const size = 16;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, size, size);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const r = Math.random();
+      if (pattern === 'bricks') {
+        if (y % 4 === 0 || (x + (Math.floor(y / 4) % 2) * 4) % 8 === 0) {
+          ctx.fillStyle = noiseHex2;
+          ctx.fillRect(x, y, 1, 1);
+        } else if (r < 0.25) {
+          ctx.fillStyle = noiseHex1;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      } else if (pattern === 'planks') {
+        if (y % 4 === 0) {
+          ctx.fillStyle = noiseHex2;
+          ctx.fillRect(x, y, 1, 1);
+        } else if (r < 0.3) {
+          ctx.fillStyle = noiseHex1;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      } else if (pattern === 'ore') {
+        if (r < 0.22) {
+          ctx.fillStyle = noiseHex1;
+          ctx.fillRect(x, y, 1, 1);
+        } else if (x > 4 && x < 12 && y > 4 && y < 12 && r < 0.55) {
+          ctx.fillStyle = noiseHex2;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      } else if (pattern === 'grid') {
+        if (x === 0 || y === 0 || x === 15 || y === 15) {
+          ctx.fillStyle = noiseHex2;
+          ctx.fillRect(x, y, 1, 1);
+        } else if (r < 0.2) {
+          ctx.fillStyle = noiseHex1;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      } else {
+        if (r < 0.28) {
+          ctx.fillStyle = noiseHex1;
+          ctx.fillRect(x, y, 1, 1);
+        } else if (r > 0.82) {
+          ctx.fillStyle = noiseHex2;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+const TEXTURES = {
+  asphalt: createVoxelTexture('#333842', '#262a32', '#474e5c', 'noise'),
+  grassRuined: createVoxelTexture('#4d6b3c', '#3c542e', '#657a44', 'noise'),
+  brickRuined: createVoxelTexture('#7c4a3c', '#5e352a', '#3f2a24', 'bricks'),
+  concrete: createVoxelTexture('#6b7280', '#4b5563', '#8b93a1', 'bricks'),
+  woodPlank: createVoxelTexture('#855834', '#6b4426', '#4a2e18', 'planks'),
+  labWall: createVoxelTexture('#cbd5e1', '#94a3b8', '#38bdf8', 'grid'),
+  shopWall: createVoxelTexture('#d97706', '#b45309', '#fef08a', 'bricks'),
+  caveStone: createVoxelTexture('#292d36', '#1c1f26', '#434957', 'noise'),
+  caveCrystal: createVoxelTexture('#292d36', '#1c1f26', '#22d3ee', 'ore'),
+  crate: createVoxelTexture('#a16207', '#713f12', '#fde047', 'grid'),
+  skin: createVoxelTexture('#e0a986', '#cf9672', '#f0bc9c', 'noise'),
+  shirtBlue: createVoxelTexture('#2563eb', '#1d4ed8', '#3b82f6', 'noise'),
+  pantsDark: createVoxelTexture('#1e293b', '#0f172a', '#334155', 'noise'),
+  zombieGreen: createVoxelTexture('#4d7c3f', '#36592b', '#659954', 'noise'),
+  alienPurple: createVoxelTexture('#7e22ce', '#581c87', '#a855f7', 'noise'),
+  soldierCamo: createVoxelTexture('#3f6212', '#365314', '#1a2e05', 'noise'),
+  bossArmor: createVoxelTexture('#450a0a', '#7f1d1d', '#f97316', 'grid')
+};
+
+// ==========================================
+// 3. ESTADO GLOBAL DEL JUEGO
+// ==========================================
+const GAME = {
+  started: false,
+  paused: false,
+  currentLevel: 1,
+  maxLevels: 100,
+  hp: 100,
+  maxHp: 100,
+  power: 100,
+  maxPower: 100,
+  energy: 100,
+  maxEnergy: 100,
+  money: 150,
+  ammoClip: 30,
+  maxClip: 30,
+  ammoReserve: 120,
+  rescued: 0,
+  itemsCollected: 0,
+  inCave: false,
+  yaw: 0,
+  pitch: 0.18,
+  velY: 0,
+  onGround: false,
+  punchAnim: 0,
+  shootAnim: 0,
+  walkCycle: 0,
+  invulnTimer: 0,
+  boss: null,
+  seed: 1
+};
+
+// Generador pseudoaleatorio determinista por nivel
+function seededRandom() {
+  GAME.seed = (GAME.seed * 1664525 + 1013904223) % 4294967296;
+  return GAME.seed / 4294967296;
+}
+
+// ==========================================
+// 4. ESCENA THREE.JS, CÁMARA Y LUCES
+// ==========================================
+const container = document.getElementById('game-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#6b8cae');
+scene.fog = new THREE.Fog('#6b8cae', 45, 145);
+
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 220);
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.BasicShadowMap;
+container.insertBefore(renderer.domElement, container.firstChild);
+
+// Iluminación nítida voxel
+const hemiLight = new THREE.HemisphereLight('#e0f2fe', '#334155', 0.85);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight('#fffbeb', 0.95);
+dirLight.position.set(45, 85, 35);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.width = 1024;
+dirLight.shadow.mapSize.height = 1024;
+dirLight.shadow.camera.near = 10;
+dirLight.shadow.camera.far = 180;
+const d = 65;
+dirLight.shadow.camera.left = -d;
+dirLight.shadow.camera.right = d;
+dirLight.shadow.camera.top = d;
+dirLight.shadow.camera.bottom = -d;
+scene.add(dirLight);
+
+const caveLight = new THREE.PointLight('#22d3ee', 0, 35);
+scene.add(caveLight);
+
+// Grupos del mundo
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+let colliders = [];     // Cajas AABB sólidas {minX, maxX, minY, maxY, minZ, maxZ}
+let enemies = [];       // Villanos (Zombies, Aliens, Soldados, Jefe)
+let bullets = [];       // Proyectiles
+let pickups = [];       // Objetos alzables / recolectables en tiendas, casas, cuevas
+let npcs = [];          // Personas rescatables
+let animals = [];       // Animales voxel (perros, gatos, pájaros)
+let cavePortals = [];   // Entradas/salidas de cuevas subterráneas
+let mapBuildings = [];  // Datos para el minimapa
+
+// ==========================================
+// 5. CONSTRUCCIÓN DEL PROTAGONISTA HUMANO ARTICULADO
+// ==========================================
+function createArticulatedHuman(shirtTex, pantsTex, skinTex, isPlayer = false) {
+  const root = new THREE.Group();
+
+  const matSkin = new THREE.MeshLambertMaterial({ map: skinTex });
+  const matShirt = new THREE.MeshLambertMaterial({ map: shirtTex });
+  const matPants = new THREE.MeshLambertMaterial({ map: pantsTex });
+  const matHair = new THREE.MeshLambertMaterial({ color: isPlayer ? '#291d16' : '#4a3525' });
+
+  // Torso (centro en y = 1.15)
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.05, 0.4), matShirt);
+  torso.position.y = 1.25;
+  torso.castShadow = true;
+  root.add(torso);
+
+  // Cabeza articulada
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 1.78, 0);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.62), matSkin);
+  head.position.y = 0.31;
+  head.castShadow = true;
+  headPivot.add(head);
+
+  // Cabello voxel
+  const hair = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.2, 0.66), matHair);
+  hair.position.y = 0.56;
+  headPivot.add(hair);
+
+  // Ojos pixelados
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#111827' });
+  const eyeWhite = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.04), eyeMat);
+  eyeL.position.set(-0.15, 0.32, 0.31);
+  const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.04), eyeMat);
+  eyeR.position.set(0.15, 0.32, 0.31);
+  headPivot.add(eyeL, eyeR);
+  root.add(headPivot);
+
+  // Brazo Izquierdo articulado (pivote en el hombro)
+  const leftArmPivot = new THREE.Group();
+  leftArmPivot.position.set(-0.54, 1.72, 0);
+  const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.95, 0.3), matSkin);
+  leftArm.position.y = -0.42;
+  leftArm.castShadow = true;
+  const leftSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.35, 0.32), matShirt);
+  leftSleeve.position.y = -0.15;
+  leftArmPivot.add(leftArm, leftSleeve);
+  root.add(leftArmPivot);
+
+  // Brazo Derecho articulado (con arma 3D si es jugador)
+  const rightArmPivot = new THREE.Group();
+  rightArmPivot.position.set(0.54, 1.72, 0);
+  const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.95, 0.3), matSkin);
+  rightArm.position.y = -0.42;
+  rightArm.castShadow = true;
+  const rightSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.35, 0.32), matShirt);
+  rightSleeve.position.y = -0.15;
+  rightArmPivot.add(rightArm, rightSleeve);
+
+  let gunMesh = null;
+  if (isPlayer) {
+    gunMesh = new THREE.Group();
+    const gunBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.22, 0.72),
+      new THREE.MeshLambertMaterial({ color: '#1f2937' })
+    );
+    gunBody.position.set(0, -0.82, 0.32);
+    const gunBarrel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.1, 0.35),
+      new THREE.MeshLambertMaterial({ color: '#38bdf8' })
+    );
+    gunBarrel.position.set(0, -0.79, 0.72);
+    gunMesh.add(gunBody, gunBarrel);
+    rightArmPivot.add(gunMesh);
+  }
+  root.add(rightArmPivot);
+
+  // Pierna Izquierda articulada
+  const leftLegPivot = new THREE.Group();
+  leftLegPivot.position.set(-0.2, 0.75, 0);
+  const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.75, 0.35), matPants);
+  leftLeg.position.y = -0.375;
+  leftLeg.castShadow = true;
+  leftLegPivot.add(leftLeg);
+  root.add(leftLegPivot);
+
+  // Pierna Derecha articulada
+  const rightLegPivot = new THREE.Group();
+  rightLegPivot.position.set(0.2, 0.75, 0);
+  const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.75, 0.35), matPants);
+  rightLeg.position.y = -0.375;
+  rightLeg.castShadow = true;
+  rightLegPivot.add(rightLeg);
+  root.add(rightLegPivot);
+
+  return {
+    root,
+    headPivot,
+    leftArmPivot,
+    rightArmPivot,
+    leftLegPivot,
+    rightLegPivot,
+    gunMesh
+  };
+}
+
+const playerRig = createArticulatedHuman(TEXTURES.shirtBlue, TEXTURES.pantsDark, TEXTURES.skin, true);
+scene.add(playerRig.root);
+
+// ==========================================
+// 6. GENERADOR PROCEDURAL DE LOS 100 NIVELES
+// ==========================================
+function getBiomeInfo(lvl) {
+  if (lvl === 100) {
+    return {
+      name: 'Fortaleza del Jefe Final',
+      sky: '#2b1218',
+      fog: '#2b1218',
+      groundTex: TEXTURES.asphalt,
+      wallTex: TEXTURES.bossArmor
+    };
+  }
+  if (lvl <= 20) {
+    return {
+      name: 'Distrito Urbano Destruido',
+      sky: '#6b8cae',
+      fog: '#6b8cae',
+      groundTex: TEXTURES.asphalt,
+      wallTex: TEXTURES.brickRuined
+    };
+  }
+  if (lvl <= 40) {
+    return {
+      name: 'Sector Comercial y Tiendas',
+      sky: '#7c93a6',
+      fog: '#7c93a6',
+      groundTex: TEXTURES.asphalt,
+      wallTex: TEXTURES.shopWall
+    };
+  }
+  if (lvl <= 60) {
+    return {
+      name: 'Laboratorios Abandonados',
+      sky: '#567a78',
+      fog: '#567a78',
+      groundTex: TEXTURES.concrete,
+      wallTex: TEXTURES.labWall
+    };
+  }
+  if (lvl <= 80) {
+    return {
+      name: 'Zona Sísmica y Cavernas',
+      sky: '#4b5563',
+      fog: '#4b5563',
+      groundTex: TEXTURES.grassRuined,
+      wallTex: TEXTURES.concrete
+    };
+  }
+  return {
+    name: 'Ciudadela Devastada',
+    sky: '#5c3a3a',
+    fog: '#5c3a3a',
+    groundTex: TEXTURES.asphalt,
+    wallTex: TEXTURES.brickRuined
+  };
+}
+
+function clearWorld() {
+  while (worldGroup.children.length > 0) {
+    worldGroup.remove(worldGroup.children[0]);
+  }
+  colliders = [];
+  enemies = [];
+  bullets = [];
+  pickups = [];
+  npcs = [];
+  animals = [];
+  cavePortals = [];
+  mapBuildings = [];
+  GAME.boss = null;
+  GAME.inCave = false;
+  document.getElementById('boss-hud').style.display = 'none';
+}
+
+function addBlockBox(x, y, z, w, h, d, texture, colorTint = '#ffffff', addCollider = true) {
+  const mat = new THREE.MeshLambertMaterial({ map: texture, color: colorTint });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  worldGroup.add(mesh);
+  if (addCollider) {
+    colliders.push({
+      minX: x - w / 2,
+      maxX: x + w / 2,
+      minY: y - h / 2,
+      maxY: y + h / 2,
+      minZ: z - d / 2,
+      maxZ: z + d / 2
+    });
+  }
+  return mesh;
+}
+
+// Construye un edificio con interior accesible (puerta abierta, techo parcial destruido, muebles y botín)
+function buildEnterableBuilding(cx, cz, type, lvl) {
+  const w = 10;
+  const d = 10;
+  const h = 6;
+  const wallThickness = 0.8;
+
+  let wallTex = TEXTURES.brickRuined;
+  let floorTex = TEXTURES.woodPlank;
+  let labelColor = '#9ca3af';
+
+  if (type === 'lab') {
+    wallTex = TEXTURES.labWall;
+    floorTex = TEXTURES.concrete;
+    labelColor = '#38bdf8';
+  } else if (type === 'shop') {
+    wallTex = TEXTURES.shopWall;
+    floorTex = TEXTURES.woodPlank;
+    labelColor = '#facc15';
+  } else if (type === 'abandoned') {
+    wallTex = TEXTURES.concrete;
+    floorTex = TEXTURES.asphalt;
+    labelColor = '#a78bfa';
+  }
+
+  mapBuildings.push({ x: cx, z: cz, w, d, type, color: labelColor });
+
+  // Suelo interior ligeramente elevado
+  addBlockBox(cx, 0.15, cz, w, 0.3, d, floorTex, '#ffffff', true);
+
+  // Pared trasera (Norte, -Z)
+  addBlockBox(cx, h / 2, cz - d / 2 + wallThickness / 2, w, h, wallThickness, wallTex);
+
+  // Pared izquierda (Oeste, -X) con ventana rota
+  addBlockBox(cx - w / 2 + wallThickness / 2, 1.2, cz, wallThickness, 2.4, d, wallTex);
+  addBlockBox(cx - w / 2 + wallThickness / 2, 4.8, cz, wallThickness, 2.4, d - 3, wallTex);
+
+  // Pared derecha (Este, +X) parcialmente derrumbada
+  addBlockBox(cx + w / 2 - wallThickness / 2, h / 2 - 0.6, cz, wallThickness, h - 1.2, d, wallTex);
+
+  // Pared frontal (Sur, +Z) con entrada amplia abierta de 3.2 unidades en el centro
+  const sideW = (w - 3.2) / 2;
+  addBlockBox(cx - w / 2 + sideW / 2, h / 2, cz + d / 2 - wallThickness / 2, sideW, h, wallThickness, wallTex);
+  addBlockBox(cx + w / 2 - sideW / 2, h / 2, cz + d / 2 - wallThickness / 2, sideW, h, wallThickness, wallTex);
+  // Dintel superior de la puerta
+  addBlockBox(cx, h - 0.8, cz + d / 2 - wallThickness / 2, 3.2, 1.6, wallThickness, wallTex);
+
+  // Techo destruido con huecos (estilo ciudad bombardeada)
+  addBlockBox(cx - 2.4, h + 0.3, cz - 1.5, 4.8, 0.6, 6.5, wallTex);
+  addBlockBox(cx + 2.5, h + 0.3, cz + 2.0, 4.5, 0.6, 5.0, wallTex);
+
+  // Interior específico según el tipo de lugar
+  if (type === 'house') {
+    // Mesa, cama voxel y botiquín
+    addBlockBox(cx - 2.8, 0.7, cz - 2.8, 2.2, 0.8, 1.4, TEXTURES.woodPlank);
+    addBlockBox(cx + 2.6, 0.65, cz - 2.8, 1.8, 0.7, 2.6, TEXTURES.brickRuined, '#ef4444');
+    spawnPickup(cx - 2.6, 1.45, cz - 2.6, 'medkit');
+    spawnPickup(cx + 2.2, 0.7, cz + 1.5, 'money');
+  } else if (type === 'lab') {
+    // Cápsulas experimentales brillantes y consola de poder
+    addBlockBox(cx - 2.8, 1.6, cz - 2.8, 1.6, 2.6, 1.6, TEXTURES.labWall, '#38bdf8');
+    addBlockBox(cx + 2.8, 1.6, cz - 2.8, 1.6, 2.6, 1.6, TEXTURES.labWall, '#a855f7');
+    addBlockBox(cx, 0.85, cz - 3.2, 2.6, 1.1, 1.0, TEXTURES.concrete);
+    spawnPickup(cx, 1.75, cz - 3.0, 'power');
+    spawnPickup(cx - 2.2, 0.7, cz + 1.2, 'ammo');
+  } else if (type === 'shop') {
+    // Estanterías de tienda con cosas que el jugador puede alzar/agarrar
+    addBlockBox(cx - 3.0, 1.1, cz - 1.5, 1.2, 1.6, 4.2, TEXTURES.crate);
+    addBlockBox(cx + 3.0, 1.1, cz - 1.5, 1.2, 1.6, 4.2, TEXTURES.crate);
+    spawnPickup(cx - 2.2, 0.75, cz - 1.5, 'ammo');
+    spawnPickup(cx + 2.2, 0.75, cz - 1.5, 'medkit');
+    spawnPickup(cx, 0.75, cz - 2.5, 'supply_crate');
+  } else {
+    // Lugar abandonado con escombros y tesoro
+    addBlockBox(cx - 2.2, 0.9, cz - 2.2, 2.0, 1.2, 2.0, TEXTURES.concrete);
+    spawnPickup(cx + 2.0, 0.75, cz - 2.0, 'money');
+    spawnPickup(cx - 1.8, 0.75, cz + 1.6, 'ammo');
+  }
+}
+
+// Construye la Cueva Subterránea en Y = -22 (totalmente explorable)
+function buildUndergroundCave(lvl) {
+  const caveY = -22;
+  const size = 44;
+
+  // Suelo de cueva
+  addBlockBox(0, caveY - 0.5, 0, size, 1, size, TEXTURES.caveStone);
+  // Techo de cueva
+  addBlockBox(0, caveY + 8.5, 0, size, 1, size, TEXTURES.caveStone);
+  // Paredes de cueva
+  addBlockBox(0, caveY + 4, -size / 2, size, 8, 1.5, TEXTURES.caveStone);
+  addBlockBox(0, caveY + 4, size / 2, size, 8, 1.5, TEXTURES.caveStone);
+  addBlockBox(-size / 2, caveY + 4, 0, 1.5, 8, size, TEXTURES.caveStone);
+  addBlockBox(size / 2, caveY + 4, 0, 1.5, 8, size, TEXTURES.caveStone);
+
+  // Pilares de roca y vetas de mineral brillante
+  for (let i = 0; i < 8; i++) {
+    const px = (seededRandom() - 0.5) * 30;
+    const pz = (seededRandom() - 0.5) * 30;
+    if (Math.hypot(px, pz) < 6) continue;
+    addBlockBox(px, caveY + 4, pz, 2.4, 8, 2.4, i % 2 === 0 ? TEXTURES.caveCrystal : TEXTURES.caveStone);
+  }
+
+  // Cristales luminosos y cofres subterráneos
+  spawnPickup(-10, caveY + 0.75, -10, 'power');
+  spawnPickup(11, caveY + 0.75, -9, 'money');
+  spawnPickup(0, caveY + 0.75, -14, 'medkit');
+  spawnPickup(-8, caveY + 0.75, 10, 'ammo');
+
+  // Portal de salida de la cueva (en x = 0, z = 14, y = caveY)
+  createCavePortal(0, caveY, 14, 0, 0, 26, 'SALIR DE LA CUEVA [E]');
+}
+
+function createCavePortal(x, y, z, targetX, targetY, targetZ, label) {
+  const grp = new THREE.Group();
+  grp.position.set(x, y, z);
+
+  const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.7, 3.4, 0.7), new THREE.MeshLambertMaterial({ map: TEXTURES.caveStone }));
+  frameL.position.set(-1.3, 1.7, 0);
+  const frameR = frameL.clone();
+  frameR.position.set(1.3, 1.7, 0);
+  const frameTop = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.7, 0.7), new THREE.MeshLambertMaterial({ map: TEXTURES.caveStone }));
+  frameTop.position.set(0, 3.4, 0);
+
+  const portalCore = new THREE.Mesh(
+    new THREE.BoxGeometry(2.0, 3.0, 0.3),
+    new THREE.MeshBasicMaterial({ color: '#06b6d4', transparent: true, opacity: 0.78 })
+  );
+  portalCore.position.set(0, 1.5, 0);
+
+  grp.add(frameL, frameR, frameTop, portalCore);
+  worldGroup.add(grp);
+
+  cavePortals.push({
+    x, y, z,
+    targetX, targetY, targetZ,
+    label,
+    mesh: portalCore
+  });
+}
+
+// ==========================================
+// 7. OBJETOS ALZABLES, NPCS Y ANIMALES
+// ==========================================
+function spawnPickup(x, y, z, type) {
+  let color = '#facc15';
+  let label = 'Dinero (+$50)';
+  let geo = new THREE.BoxGeometry(0.65, 0.65, 0.65);
+
+  if (type === 'medkit') {
+    color = '#ef4444';
+    label = 'Botiquín (+35 Vida)';
+  } else if (type === 'ammo') {
+    color = '#38bdf8';
+    label = 'Caja de Balas (+45)';
+  } else if (type === 'power') {
+    color = '#c084fc';
+    label = 'Núcleo de Poder (+50)';
+  } else if (type === 'supply_crate') {
+    color = '#f97316';
+    label = 'Suministros de Tienda (+$80, +25 Energía)';
+    geo = new THREE.BoxGeometry(0.85, 0.85, 0.85);
+  }
+
+  const mat = new THREE.MeshLambertMaterial({ map: TEXTURES.crate, color });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  worldGroup.add(mesh);
+
+  pickups.push({
+    x, y, z,
+    baseY: y,
+    type,
+    label,
+    mesh,
+    collected: false
+  });
+}
+
+function spawnCivilianNPC(x, y, z) {
+  const rig = createArticulatedHuman(TEXTURES.shopWall, TEXTURES.pantsDark, TEXTURES.skin, false);
+  rig.root.position.set(x, y, z);
+  worldGroup.add(rig.root);
+
+  npcs.push({
+    rig,
+    x, y, z,
+    rescued: false,
+    wavePhase: Math.random() * Math.PI * 2
+  });
+}
+
+function spawnAnimal(x, y, z, kind) {
+  const grp = new THREE.Group();
+  grp.position.set(x, y, z);
+
+  const bodyColor = kind === 'dog' ? '#b45309' : kind === 'cat' ? '#e5e7eb' : '#38bdf8';
+  const mat = new THREE.MeshLambertMaterial({ color: bodyColor });
+
+  if (kind === 'bird') {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.25, 0.45), mat);
+    body.position.y = 2.4;
+    const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.25), mat);
+    wingL.position.set(-0.35, 2.45, 0);
+    const wingR = wingL.clone();
+    wingR.position.set(0.35, 2.45, 0);
+    grp.add(body, wingL, wingR);
+    worldGroup.add(grp);
+    animals.push({ grp, kind, x, y, z, dir: Math.random() * Math.PI * 2, timer: 0, wingL, wingR });
+  } else {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.4, 0.8), mat);
+    body.position.y = 0.45;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 0.36), mat);
+    head.position.set(0, 0.65, 0.45);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.3, 0.12), mat);
+    tail.position.set(0, 0.65, -0.45);
+    grp.add(body, head, tail);
+    worldGroup.add(grp);
+    animals.push({ grp, kind, x, y, z, dir: Math.random() * Math.PI * 2, timer: 0 });
+  }
+}
+
+// ==========================================
+// 8. VILLANOS (ZOMBIES, ALIENS, SOLDADOS) Y JEFE FINAL
+// ==========================================
+function spawnVillain(x, y, z, type, lvl) {
+  const scaleMult = 1 + (lvl - 1) * 0.025;
+  let texBody = TEXTURES.zombieGreen;
+  let texHead = TEXTURES.zombieGreen;
+  let hp = Math.round(45 * scaleMult);
+  let speed = 3.6;
+  let damage = Math.round(8 + lvl * 0.25);
+
+  if (type === 'alien') {
+    texBody = TEXTURES.alienPurple;
+    texHead = TEXTURES.alienPurple;
+    hp = Math.round(60 * scaleMult);
+    speed = 4.6;
+    damage = Math.round(11 + lvl * 0.3);
+  } else if (type === 'soldier') {
+    texBody = TEXTURES.soldierCamo;
+    texHead = TEXTURES.skin;
+    hp = Math.round(75 * scaleMult);
+    speed = 3.9;
+    damage = Math.round(13 + lvl * 0.35);
+  }
+
+  const rig = createArticulatedHuman(texBody, TEXTURES.pantsDark, texHead, false);
+  rig.root.position.set(x, y, z);
+  worldGroup.add(rig.root);
+
+  enemies.push({
+    rig,
+    type,
+    x, y, z,
+    hp,
+    maxHp: hp,
+    speed,
+    damage,
+    attackCooldown: 0,
+    shootCooldown: type === 'soldier' || type === 'alien' ? 1.8 + Math.random() : 999,
+    walkPhase: Math.random() * 6,
+    isBoss: false
+  });
+}
+
+function spawnFinalBoss(x, y, z, lvl) {
+  const bossGroup = new THREE.Group();
+  bossGroup.position.set(x, y, z);
+
+  const armorMat = new THREE.MeshLambertMaterial({ map: TEXTURES.bossArmor });
+  const alienMat = new THREE.MeshLambertMaterial({ map: TEXTURES.alienPurple });
+  const glowMat = new THREE.MeshBasicMaterial({ color: '#facc15' });
+
+  // Cuerpo colosal voxelizado (4.5x escala humana)
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.2, 2.0), armorMat);
+  torso.position.y = 4.8;
+  torso.castShadow = true;
+  bossGroup.add(torso);
+
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 7.0, 0);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.2, 2.2), alienMat);
+  head.position.y = 1.1;
+  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.2), glowMat);
+  eyeL.position.set(-0.55, 1.2, 1.12);
+  const eyeR = eyeL.clone();
+  eyeR.position.set(0.55, 1.2, 1.12);
+  const crown = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.6, 2.5), glowMat);
+  crown.position.y = 2.3;
+  headPivot.add(head, eyeL, eyeR, crown);
+  bossGroup.add(headPivot);
+
+  const leftArmPivot = new THREE.Group();
+  leftArmPivot.position.set(-2.3, 6.5, 0);
+  const leftArm = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.8, 1.2), alienMat);
+  leftArm.position.y = -1.7;
+  leftArmPivot.add(leftArm);
+  bossGroup.add(leftArmPivot);
+
+  const rightArmPivot = new THREE.Group();
+  rightArmPivot.position.set(2.3, 6.5, 0);
+  const rightArm = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.8, 1.2), alienMat);
+  rightArm.position.y = -1.7;
+  // Cañón de plasma del Jefe Final
+  const cannon = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 2.6), armorMat);
+  cannon.position.set(0, -3.2, 1.0);
+  rightArmPivot.add(rightArm, cannon);
+  bossGroup.add(rightArmPivot);
+
+  const leftLegPivot = new THREE.Group();
+  leftLegPivot.position.set(-0.9, 2.7, 0);
+  const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.7, 1.4), armorMat);
+  leftLeg.position.y = -1.35;
+  leftLegPivot.add(leftLeg);
+  bossGroup.add(leftLegPivot);
+
+  const rightLegPivot = new THREE.Group();
+  rightLegPivot.position.set(0.9, 2.7, 0);
+  const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.7, 1.4), armorMat);
+  rightLeg.position.y = -1.35;
+  rightLegPivot.add(rightLeg);
+  bossGroup.add(rightLegPivot);
+
+  worldGroup.add(bossGroup);
+
+  const maxHp = lvl === 100 ? 2500 : 900 + lvl * 12;
+  const bossObj = {
+    rig: {
+      root: bossGroup,
+      headPivot,
+      leftArmPivot,
+      rightArmPivot,
+      leftLegPivot,
+      rightLegPivot
+    },
+    type: 'boss',
+    x, y, z,
+    hp: maxHp,
+    maxHp,
+    speed: 4.3,
+    damage: 25,
+    attackCooldown: 0,
+    shootCooldown: 1.4,
+    walkPhase: 0,
+    isBoss: true
+  };
+
+  enemies.push(bossObj);
+  GAME.boss = bossObj;
+
+  const bossHud = document.getElementById('boss-hud');
+  bossHud.style.display = 'block';
+  document.getElementById('boss-name').textContent =
+    lvl === 100 ? '👹 JEFE FINAL: SEÑOR SUPREMO MUTANTE ALIEN' : `👹 GUARDIÁN JEFE DEL NIVEL ${lvl}`;
+  sfx.bossRoar();
+}
+
+// ==========================================
+// 9. CARGA DE CADA UNO DE LOS 100 NIVELES
+// ==========================================
+function loadLevel(lvl) {
+  GAME.currentLevel = Math.max(1, Math.min(100, lvl));
+  GAME.seed = GAME.currentLevel * 97531 + 1337;
+  clearWorld();
+
+  const biome = getBiomeInfo(GAME.currentLevel);
+  scene.background = new THREE.Color(biome.sky);
+  scene.fog = new THREE.Fog(biome.fog, 45, 145);
+
+  // Suelo principal de la ciudad (120 x 120)
+  addBlockBox(0, -0.5, 0, 124, 1, 124, biome.groundTex);
+
+  // Muros perimetrales de contención en ruinas
+  addBlockBox(0, 3, -61, 124, 6, 2, biome.wallTex);
+  addBlockBox(0, 3, 61, 124, 6, 2, biome.wallTex);
+  addBlockBox(-61, 3, 0, 2, 6, 124, biome.wallTex);
+  addBlockBox(61, 3, 0, 2, 6, 124, biome.wallTex);
+
+  // Calles cruzadas principales
+  addBlockBox(0, 0.02, 0, 14, 0.05, 118, TEXTURES.asphalt, '#9ca3af', false);
+  addBlockBox(0, 0.02, 0, 118, 0.05, 14, TEXTURES.asphalt, '#9ca3af', false);
+
+  // Generar Casas, Tiendas, Laboratorios Abandonados y Lugares Abandonados
+  const buildingSpots = [
+    { x: -24, z: -24 },
+    { x: 24, z: -24 },
+    { x: -24, z: 24 },
+    { x: 24, z: 24 },
+    { x: -42, z: 0 },
+    { x: 42, z: 0 }
+  ];
+
+  const typesPool = ['house', 'shop', 'lab', 'abandoned'];
+  buildingSpots.forEach((spot, i) => {
+    const jitterX = spot.x + (seededRandom() - 0.5) * 6;
+    const jitterZ = spot.z + (seededRandom() - 0.5) * 6;
+    const bType = typesPool[(i + GAME.currentLevel) % typesPool.length];
+    buildEnterableBuilding(jitterX, jitterZ, bType, GAME.currentLevel);
+  });
+
+  // Escombros de ciudad destruida, autos quemados y barricadas
+  for (let i = 0; i < 16; i++) {
+    const rx = (seededRandom() - 0.5) * 95;
+    const rz = (seededRandom() - 0.5) * 95;
+    if (Math.hypot(rx, rz) < 12) continue;
+    const rw = 1.4 + seededRandom() * 2.2;
+    const rh = 0.8 + seededRandom() * 2.0;
+    const rd = 1.4 + seededRandom() * 2.2;
+    addBlockBox(rx, rh / 2, rz, rw, rh, rd, i % 3 === 0 ? TEXTURES.concrete : TEXTURES.brickRuined);
+  }
+
+  // Cueva subterránea y portal de entrada en la superficie (x = 0, z = 28)
+  buildUndergroundCave(GAME.currentLevel);
+  createCavePortal(0, 0, 28, 0, -21.8, 10, 'ENTRAR A CUEVA SUBTERRÁNEA [E]');
+
+  // Personas civiles rescatables
+  const numCivilians = 2 + (GAME.currentLevel % 3);
+  for (let i = 0; i < numCivilians; i++) {
+    const cx = (seededRandom() - 0.5) * 70;
+    const cz = (seededRandom() - 0.5) * 70;
+    spawnCivilianNPC(cx, 0, cz);
+  }
+
+  // Animales voxel recorriendo la ciudad (perros, gatos, pájaros)
+  const animalKinds = ['dog', 'cat', 'bird'];
+  for (let i = 0; i < 6; i++) {
+    const ax = (seededRandom() - 0.5) * 80;
+    const az = (seededRandom() - 0.5) * 80;
+    spawnAnimal(ax, 0, az, animalKinds[i % animalKinds.length]);
+  }
+
+  // Villanos del nivel (Zombies, Aliens y Soldados)
+  const totalEnemies = GAME.currentLevel === 100
+    ? 10
+    : Math.min(28, 5 + Math.floor(GAME.currentLevel * 0.24));
+
+  const villainTypes = ['zombie', 'alien', 'soldier'];
+  for (let i = 0; i < totalEnemies; i++) {
+    let ex = (seededRandom() - 0.5) * 95;
+    let ez = (seededRandom() - 0.5) * 95;
+    if (Math.hypot(ex, ez) < 16) ex += ex >= 0 ? 18 : -18;
+    const vType = villainTypes[(i + GAME.currentLevel) % villainTypes.length];
+    spawnVillain(ex, 0, ez, vType, GAME.currentLevel);
+  }
+
+  // Enemigos extra dentro de la cueva subterránea
+  spawnVillain(-8, -21.9, -6, 'alien', GAME.currentLevel);
+  spawnVillain(8, -21.9, -8, 'zombie', GAME.currentLevel);
+
+  // JEFE FINAL en el Nivel 100 (y mini-jefes cada 10 niveles)
+  if (GAME.currentLevel === 100 || GAME.currentLevel % 10 === 0) {
+    spawnFinalBoss(0, 0, -34, GAME.currentLevel);
+  }
+
+  // Posicionar al jugador en el punto seguro inicial
+  playerRig.root.position.set(0, 0.2, 6);
+  GAME.velY = 0;
+  GAME.onGround = true;
+  GAME.hp = Math.max(GAME.hp, 85);
+  GAME.energy = 100;
+  GAME.ammoClip = GAME.maxClip;
+  GAME.ammoReserve = Math.max(GAME.ammoReserve, 120);
+
+  document.getElementById('level-num').textContent = GAME.currentLevel;
+  document.getElementById('biome-name').textContent = biome.name;
+  showFloatingMsg(`NIVEL ${GAME.currentLevel}: ${biome.name.toUpperCase()}`);
+  updateHUD();
+}
+
+// ==========================================
+// 10. CONTROLES DE TECLADO, RATÓN Y PANTALLA COMPLETA
+// ==========================================
+const keys = {};
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (!GAME.started || GAME.paused) return;
+
+  if (e.code === 'Space' && GAME.onGround && GAME.energy >= 5) {
+    GAME.velY = 10.2;
+    GAME.onGround = false;
+    GAME.energy = Math.max(0, GAME.energy - 4);
+    sfx.jump();
+  }
+  if (e.code === 'KeyF') performMeleeAttack();
+  if (e.code === 'KeyQ') performShoot();
+  if (e.code === 'KeyR') reloadWeapon();
+  if (e.code === 'KeyE') interactOrGrab();
+  if (e.code === 'KeyX') performPowerBlast();
+  if (e.code === 'KeyM') openLevelSelector();
+});
+
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+});
+
+// Rotación de cámara con ratón (PointerLock o arrastre)
+let isDraggingMouse = false;
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (!GAME.started || GAME.paused) return;
+  sfx.init();
+  if (document.pointerLockElement !== renderer.domElement && renderer.domElement.requestPointerLock) {
+    try { renderer.domElement.requestPointerLock(); } catch (_) {}
+  }
+  isDraggingMouse = true;
+  if (e.button === 0) performMeleeAttack();
+  if (e.button === 2) performShoot();
+});
+
+window.addEventListener('mouseup', () => {
+  isDraggingMouse = false;
+});
+
+window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+window.addEventListener('mousemove', (e) => {
+  if (!GAME.started || GAME.paused) return;
+  if (document.pointerLockElement === renderer.domElement || isDraggingMouse) {
+    // Controles directos (no invertidos)
+    GAME.yaw -= e.movementX * 0.0032;
+    GAME.pitch = Math.max(-0.35, Math.min(0.85, GAME.pitch + e.movementY * 0.0028));
+  }
+});
+
+// Pantalla Completa
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  } else {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+document.getElementById('btn-fullscreen-menu').addEventListener('click', toggleFullscreen);
+document.getElementById('btn-fullscreen-hud').addEventListener('click', toggleFullscreen);
+
+// ==========================================
+// 11. ACCIONES DE COMBATE E INTERACCIÓN
+// ==========================================
+function showFloatingMsg(text) {
+  const el = document.getElementById('floating-msg');
+  el.textContent = text;
+  el.style.opacity = '1';
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => { el.style.opacity = '0'; }, 2000);
+}
+
+function performMeleeAttack() {
+  if (GAME.punchAnim > 0.05) return;
+  GAME.punchAnim = 0.32;
+  sfx.punch();
+
+  const pPos = playerRig.root.position;
+  const forward = new THREE.Vector3(Math.sin(GAME.yaw), 0, Math.cos(GAME.yaw));
+
+  enemies.forEach((en) => {
+    const dx = en.x - pPos.x;
+    const dy = Math.abs(en.y - pPos.y);
+    const dz = en.z - pPos.z;
+    const dist = Math.hypot(dx, dz);
+    const reach = en.isBoss ? 5.2 : 3.0;
+    if (dist <= reach && dy < 4.0) {
+      const toEnemy = new THREE.Vector3(dx, 0, dz).normalize();
+      if (forward.dot(toEnemy) > 0.25) {
+        damageEnemy(en, 32);
+      }
+    }
+  });
+}
+
+function performShoot() {
+  if (GAME.shootAnim > 0.05) return;
+  if (GAME.ammoClip <= 0) {
+    reloadWeapon();
+    return;
+  }
+  GAME.ammoClip--;
+  GAME.shootAnim = 0.18;
+  sfx.shoot();
+
+  const pPos = playerRig.root.position;
+  const dir = new THREE.Vector3(
+    Math.sin(GAME.yaw) * Math.cos(GAME.pitch),
+    -Math.sin(GAME.pitch) * 0.45,
+    Math.cos(GAME.yaw) * Math.cos(GAME.pitch)
+  ).normalize();
+
+  const bulletMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.22, 0.45),
+    new THREE.MeshBasicMaterial({ color: '#38bdf8' })
+  );
+  bulletMesh.position.set(pPos.x + dir.x * 1.1, pPos.y + 1.45, pPos.z + dir.z * 1.1);
+  worldGroup.add(bulletMesh);
+
+  bullets.push({
+    mesh: bulletMesh,
+    vx: dir.x * 42,
+    vy: dir.y * 42,
+    vz: dir.z * 42,
+    fromPlayer: true,
+    damage: 28,
+    life: 1.6
+  });
+}
+
+function reloadWeapon() {
+  if (GAME.ammoClip >= GAME.maxClip || GAME.ammoReserve <= 0) return;
+  const needed = GAME.maxClip - GAME.ammoClip;
+  const load = Math.min(needed, GAME.ammoReserve);
+  GAME.ammoClip += load;
+  GAME.ammoReserve -= load;
+  showFloatingMsg('¡ARMA RECARGADA!');
+  sfx.pickup();
+}
+
+function performPowerBlast() {
+  if (GAME.power < 50) {
+    showFloatingMsg('¡PODER INSUFICIENTE! (Necesitas 50)');
+    return;
+  }
+  GAME.power -= 50;
+  sfx.powerBlast();
+  showFloatingMsg('⚡ ¡ONDA DE CHOQUE DEVASTADORA! ⚡');
+
+  const pPos = playerRig.root.position;
+  // Anillo visual de onda de poder
+  const ring = new THREE.Mesh(
+    new THREE.CylinderGeometry(8.5, 8.5, 0.6, 20),
+    new THREE.MeshBasicMaterial({ color: '#c084fc', transparent: true, opacity: 0.65 })
+  );
+  ring.position.set(pPos.x, pPos.y + 0.6, pPos.z);
+  worldGroup.add(ring);
+  setTimeout(() => worldGroup.remove(ring), 280);
+
+  enemies.forEach((en) => {
+    const dist = Math.hypot(en.x - pPos.x, en.z - pPos.z);
+    if (dist < 11.5 && Math.abs(en.y - pPos.y) < 5) {
+      damageEnemy(en, 115);
+    }
+  });
+}
+
+function damageEnemy(en, amount) {
+  en.hp -= amount;
+  sfx.hitEnemy();
+  if (en.hp <= 0) {
+    worldGroup.remove(en.rig.root);
+    GAME.money += en.isBoss ? 1000 : 25;
+    GAME.power = Math.min(GAME.maxPower, GAME.power + (en.isBoss ? 100 : 12));
+    if (en.isBoss) {
+      GAME.boss = null;
+      document.getElementById('boss-hud').style.display = 'none';
+      showFloatingMsg('🏆 ¡JEFE DERROTADO! +$1000');
+    }
+  }
+}
+
+function interactOrGrab() {
+  const pPos = playerRig.root.position;
+
+  // 1. Alzar / agarrar objetos de tiendas, casas o laboratorios
+  for (const item of pickups) {
+    if (item.collected) continue;
+    const dist = Math.hypot(item.x - pPos.x, item.z - pPos.z);
+    if (dist < 3.0 && Math.abs(item.y - pPos.y) < 3.0) {
+      item.collected = true;
+      worldGroup.remove(item.mesh);
+      GAME.itemsCollected++;
+      sfx.pickup();
+
+      if (item.type === 'medkit') GAME.hp = Math.min(GAME.maxHp, GAME.hp + 35);
+      if (item.type === 'ammo') GAME.ammoReserve += 45;
+      if (item.type === 'power') GAME.power = Math.min(GAME.maxPower, GAME.power + 50);
+      if (item.type === 'money') GAME.money += 50;
+      if (item.type === 'supply_crate') {
+        GAME.money += 80;
+        GAME.energy = Math.min(GAME.maxEnergy, GAME.energy + 25);
+        GAME.ammoReserve += 20;
+      }
+      showFloatingMsg(`Agarraste: ${item.label}`);
+      return;
+    }
+  }
+
+  // 2. Rescatar personas civiles
+  for (const npc of npcs) {
+    if (npc.rescued) continue;
+    const dist = Math.hypot(npc.x - pPos.x, npc.z - pPos.z);
+    if (dist < 3.4 && Math.abs(npc.y - pPos.y) < 3.0) {
+      npc.rescued = true;
+      worldGroup.remove(npc.rig.root);
+      GAME.rescued++;
+      GAME.money += 100;
+      GAME.energy = Math.min(GAME.maxEnergy, GAME.energy + 30);
+      sfx.pickup();
+      showFloatingMsg('¡Civil Rescatado! +$100 y +30 Energía');
+      return;
+    }
+  }
+
+  // 3. Entrar o salir de las cuevas subterráneas
+  for (const portal of cavePortals) {
+    const dist = Math.hypot(portal.x - pPos.x, portal.z - pPos.z);
+    if (dist < 3.4 && Math.abs(portal.y - pPos.y) < 3.5) {
+      playerRig.root.position.set(portal.targetX, portal.targetY, portal.targetZ);
+      GAME.inCave = portal.targetY < -5;
+      sfx.powerBlast();
+      showFloatingMsg(GAME.inCave ? '⬇️ DESCENDISTE A LA CUEVA SUBTERRÁNEA' : '⬆️ REGRESASTE A LA CIUDAD');
+      return;
+    }
+  }
+}
+
+// ==========================================
+// 12. FÍSICA, COLISIONES E IA DE ENTIDADES
+// ==========================================
+function checkHorizontalCollision(nx, ny, nz, radius = 0.42) {
+  for (const c of colliders) {
+    if (ny + 1.8 > c.minY + 0.1 && ny < c.maxY - 0.1) {
+      if (nx + radius > c.minX && nx - radius < c.maxX && nz + radius > c.minZ && nz - radius < c.maxZ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function getGroundHeightAt(x, y, z) {
+  let highest = -100;
+  for (const c of colliders) {
+    if (x + 0.35 > c.minX && x - 0.35 < c.maxX && z + 0.35 > c.minZ && z - 0.35 < c.maxZ) {
+      if (c.maxY <= y + 0.65 && c.maxY > highest) {
+        highest = c.maxY;
+      }
+    }
+  }
+  return highest;
+}
+
+function updatePlayer(dt) {
+  const pPos = playerRig.root.position;
+  let moveX = 0;
+  let moveZ = 0;
+
+  if (keys['KeyW'] || keys['ArrowUp']) moveZ += 1;
+  if (keys['KeyS'] || keys['ArrowDown']) moveZ -= 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) moveX += 1;
+  if (keys['KeyD'] || keys['ArrowRight']) moveX -= 1;
+
+  const isRunning = (keys['ShiftLeft'] || keys['ShiftRight']) && GAME.energy > 5 && (moveX !== 0 || moveZ !== 0);
+  const speed = isRunning ? 12.2 : 7.4;
+
+  if (isRunning) {
+    GAME.energy = Math.max(0, GAME.energy - 14 * dt);
+  } else {
+    GAME.energy = Math.min(GAME.maxEnergy, GAME.energy + 9 * dt);
+  }
+
+  // Regeneración pasiva lenta de poder
+  GAME.power = Math.min(GAME.maxPower, GAME.power + 2.5 * dt);
+  if (GAME.invulnTimer > 0) GAME.invulnTimer -= dt;
+
+  // Rotación del cuerpo del personaje hacia la dirección de la cámara
+  playerRig.root.rotation.y = GAME.yaw;
+
+  if (moveX !== 0 || moveZ !== 0) {
+    const len = Math.hypot(moveX, moveZ);
+    moveX /= len;
+    moveZ /= len;
+
+    const forwardX = Math.sin(GAME.yaw);
+    const forwardZ = Math.cos(GAME.yaw);
+    const rightX = Math.cos(GAME.yaw);
+    const rightZ = -Math.sin(GAME.yaw);
+
+    const vx = (forwardX * moveZ + rightX * moveX) * speed * dt;
+    const vz = (forwardZ * moveZ + rightZ * moveX) * speed * dt;
+
+    if (!checkHorizontalCollision(pPos.x + vx, pPos.y, pPos.z)) pPos.x += vx;
+    if (!checkHorizontalCollision(pPos.x, pPos.y, pPos.z + vz)) pPos.z += vz;
+
+    GAME.walkCycle += dt * (isRunning ? 15 : 10);
+  } else {
+    GAME.walkCycle = 0;
+  }
+
+  // Gravedad y salto
+  GAME.velY -= 25 * dt;
+  pPos.y += GAME.velY * dt;
+
+  const floorY = getGroundHeightAt(pPos.x, pPos.y, pPos.z);
+  if (pPos.y <= floorY && GAME.velY <= 0) {
+    pPos.y = floorY;
+    GAME.velY = 0;
+    GAME.onGround = true;
+  } else {
+    GAME.onGround = false;
+  }
+
+  // Articulación fluida de extremidades del humano
+  const swing = Math.sin(GAME.walkCycle) * 0.65;
+  playerRig.leftLegPivot.rotation.x = swing;
+  playerRig.rightLegPivot.rotation.x = -swing;
+  playerRig.leftArmPivot.rotation.x = -swing * 0.8;
+
+  if (GAME.punchAnim > 0) {
+    GAME.punchAnim -= dt;
+    playerRig.rightArmPivot.rotation.x = -Math.PI * 0.75 * Math.sin((GAME.punchAnim / 0.32) * Math.PI);
+  } else if (GAME.shootAnim > 0) {
+    GAME.shootAnim -= dt;
+    playerRig.rightArmPivot.rotation.x = -Math.PI * 0.48;
+  } else {
+    // Brazo derecho sosteniendo el arma listo para disparar
+    playerRig.rightArmPivot.rotation.x = -Math.PI * 0.38 + swing * 0.2;
+  }
+
+  // Cámara en tercera persona detrás del jugador
+  const camDist = 6.2;
+  const camHeight = 2.9 + Math.sin(GAME.pitch) * 3.5;
+  const targetCamX = pPos.x - Math.sin(GAME.yaw) * camDist * Math.cos(GAME.pitch);
+  const targetCamZ = pPos.z - Math.cos(GAME.yaw) * camDist * Math.cos(GAME.pitch);
+  const targetCamY = pPos.y + camHeight;
+
+  camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), 0.25);
+  camera.lookAt(pPos.x, pPos.y + 1.65, pPos.z);
+
+  // Luz ambiental de cueva cuando el jugador baja al subsuelo
+  if (GAME.inCave) {
+    caveLight.intensity = 1.6;
+    caveLight.position.set(pPos.x, pPos.y + 3.5, pPos.z);
+  } else {
+    caveLight.intensity = 0;
+  }
+}
+
+function updateEntities(dt) {
+  const pPos = playerRig.root.position;
+  let nearPrompt = null;
+
+  // Pickups flotantes y detección de cercanía
+  pickups.forEach((item) => {
+    if (item.collected) return;
+    item.mesh.rotation.y += 2.2 * dt;
+    item.mesh.position.y = item.baseY + Math.sin(performance.now() * 0.004) * 0.12;
+    if (Math.hypot(item.x - pPos.x, item.z - pPos.z) < 3.0 && Math.abs(item.y - pPos.y) < 3.0) {
+      nearPrompt = `[E] AGARRAR: ${item.label.toUpperCase()}`;
+    }
+  });
+
+  // NPCs civiles
+  npcs.forEach((npc) => {
+    if (npc.rescued) return;
+    npc.wavePhase += 4 * dt;
+    npc.rig.leftArmPivot.rotation.x = -2.4 + Math.sin(npc.wavePhase) * 0.4;
+    if (Math.hypot(npc.x - pPos.x, npc.z - pPos.z) < 3.4 && Math.abs(npc.y - pPos.y) < 3.0) {
+      nearPrompt = '[E] RESCATAR CIVIL (+$100)';
+    }
+  });
+
+  // Portales de cueva
+  cavePortals.forEach((portal) => {
+    portal.mesh.rotation.y += 1.5 * dt;
+    if (Math.hypot(portal.x - pPos.x, portal.z - pPos.z) < 3.4 && Math.abs(portal.y - pPos.y) < 3.5) {
+      nearPrompt = portal.label;
+    }
+  });
+
+  const promptEl = document.getElementById('interaction-prompt');
+  if (nearPrompt) {
+    promptEl.textContent = nearPrompt;
+    promptEl.style.display = 'block';
+  } else {
+    promptEl.style.display = 'none';
+  }
+
+  // Animales voxel
+  animals.forEach((an) => {
+    an.timer -= dt;
+    if (an.timer <= 0) {
+      an.dir += (Math.random() - 0.5) * 2.5;
+      an.timer = 1.5 + Math.random() * 2.5;
+    }
+    const nx = an.x + Math.sin(an.dir) * 2.5 * dt;
+    const nz = an.z + Math.cos(an.dir) * 2.5 * dt;
+    if (Math.abs(nx) < 55 && Math.abs(nz) < 55 && !checkHorizontalCollision(nx, 0, nz, 0.35)) {
+      an.x = nx;
+      an.z = nz;
+      an.grp.position.set(an.x, an.y, an.z);
+      an.grp.rotation.y = an.dir;
+    } else {
+      an.dir += Math.PI * 0.7;
+    }
+    if (an.kind === 'bird') {
+      const flap = Math.sin(performance.now() * 0.015) * 0.5;
+      an.wingL.rotation.z = flap;
+      an.wingR.rotation.z = -flap;
+    }
+  });
+
+  // Villanos y Jefe Final
+  enemies = enemies.filter((en) => en.hp > 0);
+
+  enemies.forEach((en) => {
+    // Solo perseguir si está en el mismo plano (superficie o cueva)
+    if (Math.abs(en.y - pPos.y) > 8) return;
+
+    const dx = pPos.x - en.x;
+    const dz = pPos.z - en.z;
+    const dist = Math.hypot(dx, dz);
+    const angle = Math.atan2(dx, dz);
+    en.rig.root.rotation.y = angle;
+
+    const stopDist = en.isBoss ? 4.4 : 1.75;
+    if (dist > stopDist && dist < 52) {
+      const mx = (dx / dist) * en.speed * dt;
+      const mz = (dz / dist) * en.speed * dt;
+      if (!checkHorizontalCollision(en.x + mx, en.y, en.z, en.isBoss ? 1.4 : 0.45)) en.x += mx;
+      if (!checkHorizontalCollision(en.x, en.y, en.z + mz, en.isBoss ? 1.4 : 0.45)) en.z += mz;
+      en.rig.root.position.set(en.x, en.y, en.z);
+
+      en.walkPhase += dt * 8;
+      const s = Math.sin(en.walkPhase) * 0.55;
+      en.rig.leftLegPivot.rotation.x = s;
+      en.rig.rightLegPivot.rotation.x = -s;
+      en.rig.leftArmPivot.rotation.x = en.type === 'zombie' ? -1.4 : -s;
+      en.rig.rightArmPivot.rotation.x = en.type === 'zombie' ? -1.4 : s;
+    }
+
+    // Ataque cuerpo a cuerpo al jugador
+    en.attackCooldown -= dt;
+    if (dist <= stopDist + 0.5 && en.attackCooldown <= 0) {
+      en.attackCooldown = 1.1;
+      damagePlayer(en.damage);
+    }
+
+    // Ataque a distancia de Aliens, Soldados y Jefe Final
+    en.shootCooldown -= dt;
+    if ((en.type === 'soldier' || en.type === 'alien' || en.isBoss) && dist < 34 && dist > 4 && en.shootCooldown <= 0) {
+      en.shootCooldown = en.isBoss ? 1.35 : 2.6;
+      const bMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(en.isBoss ? 0.55 : 0.25, en.isBoss ? 0.55 : 0.25, 0.45),
+        new THREE.MeshBasicMaterial({ color: en.isBoss ? '#f97316' : '#ef4444' })
+      );
+      bMesh.position.set(en.x, en.y + (en.isBoss ? 3.5 : 1.4), en.z);
+      worldGroup.add(bMesh);
+      bullets.push({
+        mesh: bMesh,
+        vx: (dx / dist) * 22,
+        vy: 0,
+        vz: (dz / dist) * 22,
+        fromPlayer: false,
+        damage: en.isBoss ? 18 : 9,
+        life: 2.0
+      });
+    }
+  });
+
+  // Actualizar balas
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.life -= dt;
+    b.mesh.position.x += b.vx * dt;
+    b.mesh.position.y += b.vy * dt;
+    b.mesh.position.z += b.vz * dt;
+
+    let removeBullet = b.life <= 0 || checkHorizontalCollision(b.mesh.position.x, b.mesh.position.y - 0.8, b.mesh.position.z, 0.15);
+
+    if (!removeBullet && b.fromPlayer) {
+      for (const en of enemies) {
+        const hitRadius = en.isBoss ? 2.4 : 0.95;
+        const hitHeight = en.isBoss ? 8.5 : 2.3;
+        if (
+          Math.hypot(b.mesh.position.x - en.x, b.mesh.position.z - en.z) < hitRadius &&
+          b.mesh.position.y >= en.y &&
+          b.mesh.position.y <= en.y + hitHeight
+        ) {
+          damageEnemy(en, b.damage);
+          removeBullet = true;
+          break;
+        }
+      }
+    } else if (!removeBullet && !b.fromPlayer) {
+      if (
+        Math.hypot(b.mesh.position.x - pPos.x, b.mesh.position.z - pPos.z) < 0.8 &&
+        Math.abs(b.mesh.position.y - (pPos.y + 1.1)) < 1.3
+      ) {
+        damagePlayer(b.damage);
+        removeBullet = true;
+      }
+    }
+
+    if (removeBullet) {
+      worldGroup.remove(b.mesh);
+      bullets.splice(i, 1);
+    }
+  }
+
+  // Verificar victoria del nivel (todos los villanos y el Jefe derrotados)
+  if (enemies.length === 0 && GAME.started && !GAME.paused) {
+    onLevelVictory();
+  }
+}
+
+function damagePlayer(amount) {
+  if (GAME.invulnTimer > 0) return;
+  GAME.hp = Math.max(0, GAME.hp - amount);
+  GAME.invulnTimer = 0.55;
+  sfx.playerHurt();
+
+  if (GAME.hp <= 0) {
+    GAME.paused = true;
+    if (document.pointerLockElement) document.exitPointerLock();
+    document.getElementById('end-title').textContent = '💀 HAS SIDO DERROTADO';
+    document.getElementById('end-title').style.color = '#ef4444';
+    document.getElementById('end-desc').textContent =
+      `Caíste en el Nivel ${GAME.currentLevel}. Reintenta el nivel o elige otro mapa de los 100 niveles.`;
+    document.getElementById('btn-next-level').style.display = 'none';
+    document.getElementById('end-modal').style.display = 'flex';
+  }
+}
+
+function onLevelVictory() {
+  GAME.paused = true;
+  if (document.pointerLockElement) document.exitPointerLock();
+  sfx.levelWin();
+
+  const isFinal = GAME.currentLevel === 100;
+  document.getElementById('end-title').textContent = isFinal
+    ? '👑 ¡VICTORIA TOTAL! JEFE FINAL DERROTADO'
+    : `🏆 ¡NIVEL ${GAME.currentLevel} COMPLETADO!`;
+  document.getElementById('end-title').style.color = '#facc15';
+  document.getElementById('end-desc').textContent = isFinal
+    ? `¡Has liberado la Ciudad en Ruinas en los 100 Niveles! Dinero acumulado: $${GAME.money}.`
+    : `Todos los villanos de este sector han sido eliminados. Prepárate para el Nivel ${GAME.currentLevel + 1}.`;
+  document.getElementById('btn-next-level').style.display = isFinal ? 'none' : 'inline-block';
+  document.getElementById('end-modal').style.display = 'flex';
+}
+
+// ==========================================
+// 13. ACTUALIZACIÓN DE INTERFAZ HUD Y MINIMAPA
+// ==========================================
+const minimapCanvas = document.getElementById('minimap-canvas');
+const mmCtx = minimapCanvas.getContext('2d');
+
+function updateHUD() {
+  document.getElementById('hp-text').textContent = `${Math.ceil(GAME.hp)} / ${GAME.maxHp}`;
+  document.getElementById('hp-bar').style.width = `${(GAME.hp / GAME.maxHp) * 100}%`;
+
+  document.getElementById('power-text').textContent = `${Math.floor(GAME.power)} / ${GAME.maxPower}`;
+  document.getElementById('power-bar').style.width = `${(GAME.power / GAME.maxPower) * 100}%`;
+
+  document.getElementById('energy-text').textContent = `${Math.floor(GAME.energy)}%`;
+  document.getElementById('energy-bar').style.width = `${(GAME.energy / GAME.maxEnergy) * 100}%`;
+
+  document.getElementById('money-text').textContent = GAME.money;
+  document.getElementById('zone-badge').textContent = GAME.inCave ? 'Zona: Cueva Subterránea' : 'Zona: Ciudad en Ruinas';
+
+  document.getElementById('ammo-clip').textContent = GAME.ammoClip;
+  document.getElementById('ammo-reserve').textContent = GAME.ammoReserve;
+
+  document.getElementById('enemies-left').textContent = enemies.length;
+  const zCount = enemies.filter((e) => e.type === 'zombie').length;
+  const aCount = enemies.filter((e) => e.type === 'alien').length;
+  const sCount = enemies.filter((e) => e.type === 'soldier').length;
+  document.getElementById('enemy-breakdown').innerHTML =
+    `Zombies: ${zCount}<br>Aliens: ${aCount}<br>Soldados: ${sCount}${GAME.boss ? '<br><strong style="color:#facc15;">¡JEFE ACTIVO!</strong>' : ''}`;
+
+  document.getElementById('rescued-count').textContent = GAME.rescued;
+  document.getElementById('items-count').textContent = GAME.itemsCollected;
+
+  if (GAME.boss) {
+    document.getElementById('boss-hp-text').textContent = `${Math.max(0, Math.ceil(GAME.boss.hp))} / ${GAME.boss.maxHp}`;
+    document.getElementById('boss-hp-bar').style.width = `${Math.max(0, (GAME.boss.hp / GAME.boss.maxHp) * 100)}%`;
+  }
+
+  renderMinimap();
+}
+
+function renderMinimap() {
+  const w = minimapCanvas.width;
+  const h = minimapCanvas.height;
+  mmCtx.fillStyle = GAME.inCave ? '#131620' : '#18222f';
+  mmCtx.fillRect(0, 0, w, h);
+
+  const scale = w / 128;
+  const cx = w / 2;
+  const cy = h / 2;
+
+  // Edificios
+  if (!GAME.inCave) {
+    mapBuildings.forEach((b) => {
+      mmCtx.fillStyle = b.color;
+      mmCtx.fillRect(cx + (b.x - b.w / 2) * scale, cy + (b.z - b.d / 2) * scale, b.w * scale, b.d * scale);
+    });
+  }
+
+  // Portales de cueva
+  cavePortals.forEach((p) => {
+    if ((GAME.inCave && p.y < -5) || (!GAME.inCave && p.y >= -5)) {
+      mmCtx.fillStyle = '#22d3ee';
+      mmCtx.fillRect(cx + p.x * scale - 3, cy + p.z * scale - 3, 6, 6);
+    }
+  });
+
+  // Civiles
+  npcs.forEach((n) => {
+    if (!n.rescued && !GAME.inCave) {
+      mmCtx.fillStyle = '#4ade80';
+      mmCtx.fillRect(cx + n.x * scale - 2, cy + n.z * scale - 2, 4, 4);
+    }
+  });
+
+  // Villanos y Jefe Final
+  enemies.forEach((en) => {
+    const sameLayer = (GAME.inCave && en.y < -5) || (!GAME.inCave && en.y >= -5);
+    if (!sameLayer) return;
+    mmCtx.fillStyle = en.isBoss ? '#facc15' : '#ef4444';
+    const sz = en.isBoss ? 7 : 4;
+    mmCtx.fillRect(cx + en.x * scale - sz / 2, cy + en.z * scale - sz / 2, sz, sz);
+  });
+
+  // Jugador en el centro
+  const pPos = playerRig.root.position;
+  mmCtx.fillStyle = '#ffffff';
+  mmCtx.beginPath();
+  mmCtx.arc(cx + pPos.x * scale, cy + pPos.z * scale, 3.5, 0, Math.PI * 2);
+  mmCtx.fill();
+}
+
+// ==========================================
+// 14. NAVEGACIÓN DE MENÚS Y SELECTOR DE 100 NIVELES
+// ==========================================
+function buildLevelSelectorGrid() {
+  const grid = document.getElementById('level-grid');
+  grid.innerHTML = '';
+  for (let i = 1; i <= 100; i++) {
+    const btn = document.createElement('button');
+    btn.className = 'lvl-btn';
+    if (i === 100 || i % 10 === 0) btn.classList.add('boss-lvl');
+    if (i === GAME.currentLevel) btn.classList.add('current-lvl');
+    btn.textContent = i === 100 ? '100 👹' : i;
+    btn.title = i === 100 ? 'Nivel 100: JEFE FINAL' : `Nivel ${i} - ${getBiomeInfo(i).name}`;
+    btn.addEventListener('click', () => {
+      sfx.init();
+      document.getElementById('level-modal').style.display = 'none';
+      document.getElementById('start-screen').style.display = 'none';
+      document.getElementById('end-modal').style.display = 'none';
+      document.getElementById('hud').style.display = 'block';
+      GAME.started = true;
+      GAME.paused = false;
+      loadLevel(i);
+    });
+    grid.appendChild(btn);
+  }
+}
+
+function openLevelSelector() {
+  if (document.pointerLockElement) document.exitPointerLock();
+  GAME.paused = true;
+  buildLevelSelectorGrid();
+  document.getElementById('level-modal').style.display = 'flex';
+}
+
+document.getElementById('btn-play-start').addEventListener('click', () => {
+  sfx.init();
+  document.getElementById('start-screen').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  GAME.started = true;
+  GAME.paused = false;
+  loadLevel(1);
+});
+
+document.getElementById('btn-boss-direct').addEventListener('click', () => {
+  sfx.init();
+  document.getElementById('start-screen').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  GAME.started = true;
+  GAME.paused = false;
+  loadLevel(100);
+});
+
+document.getElementById('btn-open-levels-start').addEventListener('click', openLevelSelector);
+document.getElementById('btn-open-levels-hud').addEventListener('click', openLevelSelector);
+document.getElementById('btn-end-levels').addEventListener('click', openLevelSelector);
+
+document.getElementById('btn-close-levels').addEventListener('click', () => {
+  document.getElementById('level-modal').style.display = 'none';
+  if (GAME.started) GAME.paused = false;
+});
+
+document.getElementById('btn-next-level').addEventListener('click', () => {
+  document.getElementById('end-modal').style.display = 'none';
+  GAME.paused = false;
+  loadLevel(GAME.currentLevel + 1);
+});
+
+document.getElementById('btn-retry-level').addEventListener('click', () => {
+  document.getElementById('end-modal').style.display = 'none';
+  GAME.hp = GAME.maxHp;
+  GAME.paused = false;
+  loadLevel(GAME.currentLevel);
+});
+
+// Controles táctiles
+function bindTouchKey(id, code) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('touchstart', (e) => { e.preventDefault(); keys[code] = true; });
+  el.addEventListener('touchend', (e) => { e.preventDefault(); keys[code] = false; });
+}
+bindTouchKey('t-up', 'KeyW');
+bindTouchKey('t-down', 'KeyS');
+bindTouchKey('t-left', 'KeyA');
+bindTouchKey('t-right', 'KeyD');
+document.getElementById('t-jump')?.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  if (GAME.onGround) { GAME.velY = 10.2; GAME.onGround = false; sfx.jump(); }
+});
+document.getElementById('t-use')?.addEventListener('touchstart', (e) => { e.preventDefault(); interactOrGrab(); });
+document.getElementById('t-melee')?.addEventListener('touchstart', (e) => { e.preventDefault(); performMeleeAttack(); });
+document.getElementById('t-shoot')?.addEventListener('touchstart', (e) => { e.preventDefault(); performShoot(); });
+
+// ==========================================
+// 15. BUCLE PRINCIPAL DE ANIMACIÓN Y RENDER
+// ==========================================
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+let lastTime = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (GAME.started && !GAME.paused) {
+    updatePlayer(dt);
+    updateEntities(dt);
+    updateHUD();
+  } else if (!GAME.started) {
+    // Vista previa orbital en la pantalla de inicio
+    const t = now * 0.0004;
+    camera.position.set(Math.sin(t) * 28, 16, Math.cos(t) * 28);
+    camera.lookAt(0, 2, 0);
+  }
+
+  renderer.render(scene, camera);
+}
+
+window.onload = function () {
+  loadLevel(1);
+  GAME.started = false;
+  document.getElementById('hud').style.display = 'none';
+  animate(performance.now());
+};
+</script>
+</body>
+</html>
